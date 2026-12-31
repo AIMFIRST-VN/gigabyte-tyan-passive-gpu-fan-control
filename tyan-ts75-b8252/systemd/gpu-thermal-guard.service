@@ -7,7 +7,8 @@ Type=simple
 ExecStart=/root/gpu-thermal-guard.sh
 Restart=always
 RestartSec=5
-# Tune via drop-in or env if needed: HOT=90 COOL=82 INTERVAL=3
+# HOT, COOL, CRIT, INTERVAL, PAUSE; without the file the defaults of the script count
+EnvironmentFile=-/etc/gpu-thermal-guard.conf
 
 [Install]
 WantedBy=multi-user.target

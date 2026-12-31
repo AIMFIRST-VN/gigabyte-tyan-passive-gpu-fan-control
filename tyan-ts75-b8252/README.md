@@ -41,9 +41,9 @@ thermal guard under heavy load). Switch: edit the file, `systemctl restart gpu-f
 
 ## Components
 - **`gpu-fan-control.sh`** — the fan daemon
-- **`gpu-thermal-guard.sh`** — GPU junction backstop: **duty-cycles** the GPU (SIGSTOP/CONT the `/dev/kfd`
-  process) if junction ≥ HOT (default 100 °C), pure GPU-side. (Clock-capping is a no-op on this board under
-  load — see *GPU thermal lever* below.)
+- **`gpu-thermal-guard.sh`** — GPU junction backstop: caps the clock (`low`) if junction ≥ HOT and goes back to
+  `profile_standard` at ≤ COOL. With `PAUSE=1` in its conf it first **duty-cycles** the GPU (SIGSTOP/CONT the
+  `/dev/kfd` process): for a ROCm-only workload, where the clock cap did nothing (see *GPU thermal lever* below).
 - **`tyan-thermal-soak.sh`** — **model-free** controlled load + **verify** + monitor. Drives CPU and GPU
   with one general tool (**stress-ng**): `CPU_PCT=50 tyan-thermal-soak.sh [gpu|cpu|both] [minutes] [profile]`.
   Every few seconds it prints the **actual achieved load** (CPU busy% via `mpstat`, GPU busy% via sysfs)
@@ -59,6 +59,12 @@ thermal guard under heavy load). Switch: edit the file, `systemctl restart gpu-f
 - **Hardware throttle / THERMTRIP shutdown is the ultimate backstop** under all of the above
 
 ## GPU thermal lever — pace requests, don't clock-cap (Tyan finding)
+> **Update 31 Dec 2026, `llama.cpp` on Vulkan, same board: here the clock cap works.** At a cap the junction fell
+> from 107 to 82 °C in 90 s. Two traps: after `manual` + `pp_dpm_sclk` the clock stayed at 500 MHz when the cap
+> was released (seven hours of a slow model), also with `auto` right after `low`; `profile_standard` brings it back.
+> At `profile_standard` (1,825 MHz, about 200 W) the model was as fast as at `auto` (2,385 MHz, 250 W) and the
+> junction stayed near 86 °C instead of 99 °C. What follows is the older ROCm finding.
+
 On **this board** the V620 **ignores OS-level down-clocking under `llama.cpp` compute**: setting
 `power_dpm_force_performance_level=low` (or `manual` + a `pp_dpm_sclk` mask) reads back as applied, yet the
 core still runs ~2400 MHz and `power1_cap` is firmware-locked at 250 W, so junction pins at ~100 °C regardless;
@@ -131,7 +137,7 @@ wanted 56 %, got clamped to 50). `R = L + RIGHT_BOOST`. Common cases:
 ## Install
 ```sh
 cp gpu-fan-control.sh gpu-thermal-guard.sh tyan-thermal-soak.sh /root/
-cp gpu-fan-control.conf /etc/
+cp gpu-fan-control.conf gpu-thermal-guard.conf /etc/
 cp systemd/*.service /etc/systemd/system/
 printf 'ipmi_devintf\nipmi_si\n' > /etc/modules-load.d/ipmi.conf
 systemctl daemon-reload
