@@ -28,10 +28,14 @@ gpu_pids(){
   # fuser/lsof MISS container procs (they match by device inode, which differs for a
   # bind-mounted --device node). find matches the fd symlink TARGET (/dev/kfd), which
   # works for host+container, and runs in ~30ms (a hand /proc+readlink scan took ~3s).
+  # Off unless PAUSE=1: a Vulkan workload does not hold /dev/kfd, so pausing froze only the other (ROCm) process while the heat went on.
+  [ "${PAUSE:-0}" = 1 ] || return 0
   find /proc/[0-9]*/fd -lname '*/kfd' 2>/dev/null | sed -n 's#/proc/\([0-9]*\)/fd/.*#\1#p' | sort -u | tr '\n' ' '
 }
-do_cap(){ echo manual > "$D"/power_dpm_force_performance_level 2>/dev/null; echo 1 > "$D"/pp_dpm_sclk 2>/dev/null; capped=1; }
-un_cap(){ echo auto   > "$D"/power_dpm_force_performance_level 2>/dev/null; capped=0; }
+# low, not manual + pp_dpm_sclk: after a hand-picked state the clock stayed at 500 MHz when the cap was released.
+do_cap(){ echo low > "$D"/power_dpm_force_performance_level 2>/dev/null; capped=1; }
+# profile_standard (1,825 MHz, about 200 W), not auto (2,385 MHz, 250 W): as fast for our language model, about 86 C instead of 99 C.
+un_cap(){ echo profile_standard > "$D"/power_dpm_force_performance_level 2>/dev/null; capped=0; }
 resume(){ [ -n "$paused_pids" ] && kill -CONT $paused_pids 2>/dev/null; paused_pids=""; }
 release(){ resume; [ "$capped" = 1 ] && un_cap; state=normal; }   # only revert OUR clock-cap; leave an external manual cap (quiet mode) alone
 cleanup(){ release; exit 0; }
@@ -54,7 +58,7 @@ while :; do
       logger -t gpu-thermal-guard "junction ${t}C>=${HOT}, no gpu proc -> CLOCK-CAP ~500MHz"
     fi
   elif [ "$state" != normal ] && [ "$t" -le "$COOL" ]; then
-    logger -t gpu-thermal-guard "junction ${t}C<=${COOL} -> RELEASE (resume + auto clocks)"
+    logger -t gpu-thermal-guard "junction ${t}C<=${COOL} -> RELEASE (resume + standard clocks)"
     release
   elif [ "$state" = paused ] && [ "$capped" = 0 ] && [ "$t" -ge "$CRIT" ]; then
     do_cap
