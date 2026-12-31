@@ -137,7 +137,7 @@ wanted 56 %, got clamped to 50). `R = L + RIGHT_BOOST`. Common cases:
 ## Install
 ```sh
 cp gpu-fan-control.sh gpu-thermal-guard.sh tyan-thermal-soak.sh /root/
-cp gpu-fan-control.conf /etc/
+cp gpu-fan-control.conf gpu-thermal-guard.conf /etc/
 cp systemd/*.service /etc/systemd/system/
 printf 'ipmi_devintf\nipmi_si\n' > /etc/modules-load.d/ipmi.conf
 systemctl daemon-reload

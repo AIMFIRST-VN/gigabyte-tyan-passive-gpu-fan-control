@@ -32,10 +32,11 @@ gpu_pids(){
   [ "${PAUSE:-0}" = 1 ] || return 0
   find /proc/[0-9]*/fd -lname '*/kfd' 2>/dev/null | sed -n 's#/proc/\([0-9]*\)/fd/.*#\1#p' | sort -u | tr '\n' ' '
 }
+level(){ echo "$1" > "$D"/power_dpm_force_performance_level; [ "$(cat "$D"/power_dpm_force_performance_level)" = "$1" ] || logger -t gpu-thermal-guard "the card did not take clock level $1"; } 2>/dev/null
 # low, not manual + pp_dpm_sclk: after a hand-picked state the clock stayed at 500 MHz when the cap was released.
-do_cap(){ echo low > "$D"/power_dpm_force_performance_level 2>/dev/null; capped=1; }
+do_cap(){ level low; capped=1; }
 # profile_standard (1,825 MHz, about 200 W), not auto (2,385 MHz, 250 W): as fast for our language model, about 86 C instead of 99 C.
-un_cap(){ echo profile_standard > "$D"/power_dpm_force_performance_level 2>/dev/null; capped=0; }
+un_cap(){ level profile_standard; capped=0; }
 resume(){ [ -n "$paused_pids" ] && kill -CONT $paused_pids 2>/dev/null; paused_pids=""; }
 release(){ resume; [ "$capped" = 1 ] && un_cap; state=normal; }   # only revert OUR clock-cap; leave an external manual cap (quiet mode) alone
 cleanup(){ release; exit 0; }
